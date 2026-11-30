@@ -374,6 +374,10 @@ to run-v2-experiment
   setup
   repeat run-length [ go ]
   if not conservation-ok? [ error "V2 experiment conservation failed" ]
+  export-v2-results
+end
+
+to export-v2-results
   let header ["tick_s" "type" "agent_id" "x_patch" "lane_y"
               "desired_speed_patches_per_tick" "merged"]
   csv:to-file "../outputs/v2_trajectories.csv" (fput header trajectory-rows)
@@ -431,6 +435,11 @@ to run-v2-replay [filename]
   repeat run-length [ go ]
   if not conservation-ok? [ error "V2 replay conservation failed" ]
   print (word "PASS: replayed " (length replay-rows) " supplied event rows.")
+end
+
+to run-v2-replay-export [filename]
+  run-v2-replay filename
+  export-v2-results
 end
 @#$#@#$#@
 GRAPHICS-WINDOW
