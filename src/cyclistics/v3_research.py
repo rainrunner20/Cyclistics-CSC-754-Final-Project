@@ -156,27 +156,57 @@ def summarize(rows):
     return summaries
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--seeds", type=int, choices=(3,20), default=3)
-    p.add_argument("--output", type=Path, default=Path("outputs/v3_research"))
-    a = p.parse_args()
-    a.output.mkdir(parents=True, exist_ok=True)
+def run_study(n, output):
+    if type(n) is not int or n not in (3,20):
+        raise ValueError("Choose 3 or 20 seeds")
+    output=Path(output)
+    output.mkdir(parents=True, exist_ok=True)
     start = time.perf_counter()
-    rows = [execute(*case) for case in design(a.seeds)]
+    rows = [execute(*case) for case in design(n)]
     summary = summarize(rows)
-    raw, stats = a.output/"raw_runs.csv", a.output/"paired_summary.csv"
+    raw, stats = output/"raw_runs.csv", output/"paired_summary.csv"
     write_csv(raw, rows)
     write_csv(stats, summary)
     digest = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()
-    manifest = {"study":"v3_research_v1", "synthetic":True, "n_seeds":a.seeds,
+    manifest = {"study":"v3_research_v1", "synthetic":True, "n_seeds":n,
                 "runs":len(rows), "horizon_s":HORIZON, "wall_s":time.perf_counter()-start,
                 "python":platform.python_version(), "platform":platform.platform(),
                 "git_sha":os.environ.get("GITHUB_SHA"),
                 "sha256":{f.name:digest(f) for f in (raw,stats,Path(__file__),Path(__file__).with_name("v3_lab.py"))}}
-    (a.output/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
-    print(json.dumps(manifest,indent=2))
-    for r in summary:
+    (output/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
+    report={"schema":"cyclistics.v3.research.v1","manifest":manifest,"rows":rows,
+            "summary":summary,"csv_files":{f.name:f.read_bytes().decode("utf-8") for f in (raw,stats)}}
+    (output/"research_report.json").write_text(json.dumps(report,allow_nan=False)+"\n",encoding="utf-8")
+    return report
+
+
+def replay_case(row):
+    if not isinstance(row,dict):
+        raise ValueError("Expected research case")
+    for case in design(20):
+        family,rate,work,seed,pattern,label,mode,*rest=case
+        error=rest[0] if rest else "none"
+        look=rest[1] if len(rest)>1 else 45
+        key=dict(family=family,rate=rate,work=work,seed=seed,pattern=pattern,
+                 treatment=label,mode=mode,observation=error,lookahead_s=look)
+        if all(row.get(k)==v for k,v in key.items()):
+            arrivals,jobs=scenario(seed,rate,work,pattern)
+            result=run(mode,arrivals,jobs,rate,seed,counts(arrivals,error),.4,True,
+                       lookahead_s=look,research=True)
+            if any(k in row and row[k]!=result["metrics"][k] for k in METRICS):
+                raise ValueError("Replay metrics differ; verify model version")
+            return {"case":key,"result":result}
+    raise ValueError("Unknown research case")
+
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--seeds",type=int,choices=(3,20),default=3)
+    p.add_argument("--output",type=Path,default=Path("outputs/v3_research"))
+    a=p.parse_args()
+    report=run_study(a.seeds,a.output)
+    print(json.dumps(report["manifest"],indent=2))
+    for r in report["summary"]:
         if r["family"] in ("holdout","robustness","lookahead") and r["metric"]=="cost":
             print(r["family"],r["treatment"],"mean",round(r["mean"],2),
                   "delta",round(r["paired_delta"],2),"lower/tie/higher",r["wins"],r["ties"],r["losses"])

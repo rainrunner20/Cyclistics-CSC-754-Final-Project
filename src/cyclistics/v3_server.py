@@ -7,6 +7,8 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from functools import partial
 from pathlib import Path
 from .v3_lab import Job, compare
+from .v3_research import run_study, replay_case
+from tempfile import TemporaryDirectory
 
 
 def run_payload(payload):
@@ -35,7 +37,7 @@ def run_payload(payload):
 
 class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
-        if self.path != "/api/run":
+        if self.path not in ("/api/run","/api/research","/api/replay"):
             self.send_error(404)
             return
         expected = f"127.0.0.1:{self.server.server_port}"
@@ -48,7 +50,16 @@ class Handler(SimpleHTTPRequestHandler):
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= 1_000_000:
                 raise ValueError("Invalid input length")
-            result = run_payload(json.loads(self.rfile.read(length)))
+            payload=json.loads(self.rfile.read(length))
+            if self.path == "/api/run":
+                result=run_payload(payload)
+            elif self.path == "/api/replay":
+                result=replay_case(payload)
+            else:
+                if not isinstance(payload,dict):
+                    raise ValueError("Expected JSON object")
+                with TemporaryDirectory(prefix="cyclistics-research-") as tmp:
+                    result=run_study(payload.get("seeds"),tmp)
             code = 200
         except (ValueError, TypeError, KeyError, OverflowError) as err:
             code, result = 400, {"error": str(err)}

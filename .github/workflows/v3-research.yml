@@ -27,9 +27,14 @@ jobs:
       - run: python -m pip install -e .
       - run: python -m unittest discover -s tests -p 'test_v3*.py' -v
       - name: Execute paired study
-        run: python -m cyclistics.v3_research --seeds ${{ inputs.seeds || '3' }}
+        run: python -m cyclistics.v3_research --seeds ${{ inputs.seeds || '20' }}
+      - name: Verify output and JavaScript
+        run: |
+          python -c "import json; from pathlib import Path; p=json.loads(Path('outputs/v3_research/research_report.json').read_text()); assert len(p['rows']) == p['manifest']['runs']; assert len(p['rows']) in (309,2060)"
+          node --check web/research.js
+          node --check web/devs.js
       - uses: actions/upload-artifact@v4
         with:
-          name: cyclistics-v3-research-${{ inputs.seeds || '3' }}-seeds
+          name: cyclistics-v3-research-${{ inputs.seeds || '20' }}-seeds
           path: outputs/v3_research/
           if-no-files-found: error
