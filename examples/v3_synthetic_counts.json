@@ -1,0 +1,14 @@
+[
+  {
+    "tick": 60,
+    "count": 15,
+    "interval_s": 60,
+    "source": "synthetic_count_fixture"
+  },
+  {
+    "tick": 120,
+    "count": 20,
+    "interval_s": 60,
+    "source": "synthetic_count_fixture"
+  }
+]
