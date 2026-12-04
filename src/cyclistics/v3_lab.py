@@ -105,7 +105,7 @@ def advance(s, jobs, arrival, policy, record=False):
             s.blocked[j.id] = j
             event("obstruction_report", job=j.id, cell=j.cell)
     if s.crew is None and s.blocked:
-        j = choose_job(s, policy == "detour_priority")
+        j = choose_job(s, policy in ("detour_priority", "wait_priority"))
         s.crew, s.remaining = j.id, j.duration
         event("clearance_start", job=j.id, cell=j.cell)
     occupied = set(s.riders.values())
@@ -126,7 +126,7 @@ def advance(s, jobs, arrival, policy, record=False):
             s.departed += 1
             continue
         target = (x + 1, y)
-        if policy != "wait_fifo" and x in JUNCTIONS:
+        if policy in ("detour_fifo", "detour_priority") and x in JUNCTIONS:
             ahead = any(x < b <= x + 6 for b in blocked)
             alternate = (x, 1 - y)
             if ((y == 0 and ahead) or (y == 1 and not ahead)) and alternate not in occupied:
@@ -155,12 +155,12 @@ def advance(s, jobs, arrival, policy, record=False):
     return stopped
 
 
-def lookahead(s, rate, seed, horizon=45):
+def lookahead(s, rate, seed, horizon=45, policies=POLICIES):
     """Use common forecast draws, never the unrevealed realized arrivals/jobs."""
     rng = random.Random(seed * 1000003 + s.tick)
     arrivals = [rng.random() < rate / 3600 for _ in range(horizon)]
     scores = {}
-    for policy in POLICIES:
+    for policy in policies:
         candidate = copy.deepcopy(s)
         candidate.events = []
         for arrival in arrivals:
@@ -169,14 +169,16 @@ def lookahead(s, rate, seed, horizon=45):
                           + 2 * (candidate.stopped_ticks - s.stopped_ticks)
                           + 4 * (candidate.detours - s.detours)
                           + 10 * (candidate.pending + len(candidate.riders)))
-    return min(POLICIES, key=lambda p: (scores[p], POLICIES.index(p))), scores
+    return min(policies, key=lambda p: (scores[p], policies.index(p))), scores
 
 
-def run(mode, arrivals, jobs, rate, seed, observations=(), alpha=.4, trace=True):
-    if mode not in MODES:
+def run(mode, arrivals, jobs, rate, seed, observations=(), alpha=.4, trace=True, *, lookahead_s=45, research=False):
+    if mode not in MODES + ("wait_priority",):
         raise ValueError("Unknown policy")
     if not 0 <= rate <= 3600 or not 0 <= alpha <= 1:
         raise ValueError("Invalid demand or assimilation weight")
+    if type(lookahead_s) is not int or not 1 <= lookahead_s <= 300:
+        raise ValueError("Lookahead must be 1..300 ticks")
     validate_jobs(jobs, len(arrivals))
     obs = observations_by_tick(observations, len(arrivals))
     state = State()
@@ -198,7 +200,8 @@ def run(mode, arrivals, jobs, rate, seed, observations=(), alpha=.4, trace=True)
             for j in jobs:
                 if j.release == t:
                     visible.blocked[j.id] = j
-            policy, scores = lookahead(visible, estimate, seed)
+            policy, scores = lookahead(visible, estimate, seed, lookahead_s,
+                                       POLICIES + ("wait_priority",) if research else POLICIES)
             decisions.append({"tick": t, "policy": policy, "scores": scores})
         stopped = advance(state, jobs, arrival, policy, record=trace)
         if trace:
@@ -211,7 +214,8 @@ def run(mode, arrivals, jobs, rate, seed, observations=(), alpha=.4, trace=True)
         "arrived": state.arrived, "departed": state.departed,
         "unfinished": state.pending + len(state.riders),
         "person_ticks": state.person_ticks, "stopped_ticks": state.stopped_ticks,
-        "peak_queue": state.peak_queue, "detours": state.detours},
+        "peak_queue": state.peak_queue, "detours": state.detours,
+        "blocked_jobs_end": len(state.blocked)},
         "frames": frames, "events": state.events, "decisions": decisions,
         "updates": updates}
 
