@@ -9,7 +9,7 @@ to setup
   clear-all
   random-seed seed-value
   set-default-shape cyclists "bicycle"
-  set arrival-draws n-values run-length [random-float 1]
+  set arrival-draws n-values run-length [i -> random-float 1]
   set jobs (list (list 1 5 20 blockage-duration)
                  (list 2 11 25 blockage-duration)
                  (list 3 17 60 blockage-duration))

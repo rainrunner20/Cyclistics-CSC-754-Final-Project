@@ -11,12 +11,11 @@ From the repo root (Python 3.11+):
 python -m pip install -e .
 python -m unittest discover -s tests -p test_v3_lab.py -v
 python -m cyclistics.v3_lab --rate 900 --seed 754 --replicates 10
-python -m http.server 8000 --directory web
+python -m cyclistics.v3_server
 ```
-Open http://localhost:8000/v3.html and import outputs/v3_lab.json.
+Open http://127.0.0.1:8000/v3.html. Use Run paired policies or import outputs/v3_lab.json.
 Playback shows actual simulated positions, blocked cells, stop counts,
-forecast updates, clearance events and policy decisions. Change rate,
-seed, horizon or jobs via CLI; this is exported playback, not live execution.
+forecast updates, clearance events and policy decisions. Change rate, seed, horizon and optional count/job files in the browser; the loopback server runs real Python simulations and returns replay data. This is local execution followed by playback, not live Java/NetLogo coordination.
 The file contains per-seed metrics; no results are claimed before running it.
 
 ## What is modeled
@@ -68,3 +67,9 @@ assimilation, verified external Java coordinator replay/log export, native
 NetLogo V3 runtime verification, and a shared cross-engine contract.
 Do not present separate engines as live synchronized or their metrics as
 equivalent. Parallel execution and live map deployment are optional follow-ups.
+
+## Native NetLogo V3
+Open `netlogo/Cyclistics_Network_v3.nlogo` using NetLogo 6.3.0. Choose demand, obstruction duration, seed, run length, detour and clearance priority; press Setup then Go. Compare the four configurations with `behaviorspace_v3.xml`. This is an independent native model, not the Python adaptive policy engine. Headless workflow `v3-netlogo.yml` checks conservation and cell exclusion. Runtime results are pending until the workflow finishes.
+
+## Existing visual and vision tools
+The earlier Python DES inspector (`web/lab.html`, `cyclistics.visual_lab`), reviewed vision scenario (`cyclistics.review_vision_candidate`), vision evaluation (`cyclistics.vision_evaluation`), and replay map exporter were carried into this branch unchanged from their feature branches. See `docs/visual_lab_quickstart.md` and `docs/three_extensions_demo.md`. They still require their documented real input and runtime checks.
