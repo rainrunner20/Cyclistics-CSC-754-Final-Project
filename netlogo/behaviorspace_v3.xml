@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE experiments SYSTEM "behaviorspace.dtd">
+<experiments><experiment name="v3-network" repetitions="1" runMetricsEveryStep="false">
+<setup>setup</setup><go>go</go><timeLimit steps="300"/>
+<metric>conservation-ok?</metric><metric>spacing-ok?</metric><metric>requested-arrivals</metric><metric>departed-count</metric><metric>detour-count</metric><metric>total-stopped</metric>
+<enumeratedValueSet variable="arrival-rate-per-hour"><value value="900"/></enumeratedValueSet>
+<enumeratedValueSet variable="blockage-enabled"><value value="1"/></enumeratedValueSet>
+<enumeratedValueSet variable="blockage-duration"><value value="45"/></enumeratedValueSet>
+<enumeratedValueSet variable="seed-value"><value value="754"/></enumeratedValueSet>
+<enumeratedValueSet variable="run-length"><value value="300"/></enumeratedValueSet>
+<enumeratedValueSet variable="detour-enabled"><value value="0"/><value value="1"/></enumeratedValueSet>
+<enumeratedValueSet variable="priority-enabled"><value value="0"/><value value="1"/></enumeratedValueSet>
+</experiment></experiments>

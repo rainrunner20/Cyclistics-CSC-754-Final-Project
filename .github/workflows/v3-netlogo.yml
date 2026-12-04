@@ -1,0 +1,46 @@
+name: V3 adaptive network verification
+on:
+  pull_request:
+    paths:
+      - 'netlogo/Cyclistics_Network_v3.*'
+      - 'netlogo/behaviorspace_v3.xml'
+      - '.github/workflows/v3-netlogo.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  network:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install NetLogo 6.3.0
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/netlogo"
+          curl --fail --location --retry 3 -o "$RUNNER_TEMP/netlogo.tgz" "https://downloads.netlogo.org/6.3.0/NetLogo-6.3.0-64.tgz"
+          tar -xzf "$RUNNER_TEMP/netlogo.tgz" -C "$RUNNER_TEMP/netlogo"
+          headless="$(find "$RUNNER_TEMP/netlogo" -type f -name netlogo-headless.sh -print -quit)"
+          test -n "$headless"
+          chmod +x "$headless"
+          echo "NETLOGO_HEADLESS=$headless" >> "$GITHUB_ENV"
+      - name: Four real NetLogo cases
+        run: |
+          mkdir -p outputs
+          "$NETLOGO_HEADLESS" --model "$GITHUB_WORKSPACE/netlogo/Cyclistics_Network_v3.nlogo" --setup-file "$GITHUB_WORKSPACE/netlogo/behaviorspace_v3.xml" --experiment v3-network --table "$GITHUB_WORKSPACE/outputs/v3_netlogo.csv"
+          python - <<'PY'
+          import csv
+          with open("outputs/v3_netlogo.csv", newline="") as f:
+              rows = list(csv.reader(f))
+          i = next(i for i,r in enumerate(rows) if r and r[0] == "[run number]")
+          runs = [dict(zip(rows[i], r)) for r in rows[i+1:] if r]
+          assert len(runs) == 4, runs
+          assert all(r["conservation-ok?"] == "true" and r["spacing-ok?"] == "true" for r in runs)
+          assert len({r["requested-arrivals"] for r in runs}) == 1
+          assert all(float(r["detour-count"]) == 0 for r in runs if r["detour-enabled"] == "0")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v3-netlogo-actual-results
+          path: outputs/v3_netlogo.csv
+          if-no-files-found: error

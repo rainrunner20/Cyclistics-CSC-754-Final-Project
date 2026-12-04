@@ -1,0 +1,131 @@
+;; Experimental independent V3 cellular network.
+;; One-second ticks, schematic cells, not real NYC geometry or calibrated safety.
+breed [cyclists cyclist]
+globals [arrival-draws requested-arrivals pending-arrivals departed-count
+  queue-now max-queue total-stopped detour-count jobs active-jobs
+  crew-id crew-left blocked-cells]
+
+to setup
+  clear-all
+  random-seed seed-value
+  set-default-shape cyclists "bicycle"
+  set arrival-draws n-values run-length [random-float 1]
+  set jobs (list (list 1 5 20 blockage-duration)
+                 (list 2 11 25 blockage-duration)
+                 (list 3 17 60 blockage-duration))
+  set active-jobs []
+  set blocked-cells []
+  set crew-id 0
+  set crew-left 0
+  paint-network
+  reset-ticks
+end
+
+to paint-network
+  ask patches [
+    set pcolor gray + 2
+    if pycor = 0 or pycor = 3 [ set pcolor green + 1 ]
+    if member? pxcor [0 6 12] and pycor > 0 and pycor < 3 [
+      set pcolor gray
+    ]
+    if pycor = 0 and member? pxcor blocked-cells [ set pcolor orange ]
+  ]
+end
+
+to-report job-priority [j]
+  let cell-x item 1 j
+  report (2 * count cyclists with [ycor = 0 and xcor >= cell-x - 5 and xcor < cell-x]) +
+    ((ticks - item 2 j) / 15)
+end
+
+to start-crew
+  if crew-id != 0 or empty? active-jobs [ stop ]
+  let selected first active-jobs
+  if priority-enabled = 1 [
+    foreach active-jobs [ j ->
+      if job-priority j > job-priority selected [ set selected j ]
+    ]
+  ]
+  set crew-id item 0 selected
+  set crew-left item 3 selected
+end
+
+to go
+  if ticks >= run-length [ stop ]
+  foreach jobs [ j ->
+    if blockage-enabled = 1 and item 2 j = ticks [
+      set active-jobs lput j active-jobs
+    ]
+  ]
+  set blocked-cells map [j -> item 1 j] active-jobs
+  start-crew
+  if item ticks arrival-draws < arrival-rate-per-hour / 3600 [
+    set requested-arrivals requested-arrivals + 1
+    set pending-arrivals pending-arrivals + 1
+  ]
+  if pending-arrivals > 0 and not any? cyclists-on patch 0 0 [
+    create-cyclists 1 [
+      setxy 0 0
+      set heading 90
+      set color blue
+      set size 0.9
+    ]
+    set pending-arrivals pending-arrivals - 1
+  ]
+  set queue-now pending-arrivals
+  foreach (sort-by [[a b] ->
+    ifelse-value ([xcor] of a = [xcor] of b)
+      [[who] of a < [who] of b]
+      [[xcor] of a > [xcor] of b]] (sort cyclists)) [ rider ->
+    ask rider [ move-rider ]
+  ]
+  set total-stopped total-stopped + queue-now
+  set max-queue max (list max-queue queue-now)
+  if crew-id != 0 [
+    set crew-left crew-left - 1
+    if crew-left = 0 [
+      set active-jobs filter [j -> item 0 j != crew-id] active-jobs
+      set crew-id 0
+    ]
+  ]
+  set blocked-cells map [j -> item 1 j] active-jobs
+  paint-network
+  tick
+  if not conservation-ok? [ error "V3 conservation failed" ]
+  if not spacing-ok? [ error "V3 cell exclusion failed" ]
+end
+
+to move-rider
+  if xcor = max-pxcor [
+    set departed-count departed-count + 1
+    die
+  ]
+  let nx xcor + 1
+  let ny ycor
+  if detour-enabled = 1 and member? xcor [0 6 12] [
+    let here xcor
+    let ahead not empty? filter [b -> b > here and b <= here + 6] blocked-cells
+    let other-y 3 - ycor
+    if ((ycor = 0 and ahead) or (ycor = 3 and not ahead)) and
+       not any? cyclists-on patch xcor other-y [
+      set nx xcor
+      set ny other-y
+    ]
+  ]
+  ifelse (any? cyclists-on patch nx ny) or (ny = 0 and member? nx blocked-cells) [
+    set queue-now queue-now + 1
+    set color yellow
+  ] [
+    if ycor = 0 and ny = 3 [ set detour-count detour-count + 1 ]
+    setxy nx ny
+    set color blue
+  ]
+end
+
+to-report conservation-ok?
+  report requested-arrivals = departed-count + pending-arrivals + count cyclists
+end
+
+to-report spacing-ok?
+  report not any? patches with [count cyclists-here > 1]
+end
